@@ -58,7 +58,8 @@ class _QuickEntryScreenState extends State<QuickEntryScreen> {
   @override
   void initState() {
     super.initState();
-    _addRow(skipSetState: true);
+    final state = context.read<AppState>();
+    _addRow(skipSetState: true, band: state.lastBand, mode: state.lastMode);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _nodes.isNotEmpty) _nodes.first[0].requestFocus();
     });
@@ -77,12 +78,12 @@ class _QuickEntryScreenState extends State<QuickEntryScreen> {
 
   // ── Row management ────────────────────────────────────────────────────────
 
-  void _addRow({bool skipSetState = false}) {
+  void _addRow({bool skipSetState = false, String? band, String? mode}) {
     final now = DateTime.now().toUtc();
     String date = DateFormat('yyyy-MM-dd').format(now);
     String time = DateFormat('HH:mm').format(now);
-    String band = '';
-    String mode = '';
+    band ??= '';
+    mode ??= '';
 
     if (_ctrl.isNotEmpty) {
       final prev = _ctrl.last;
@@ -232,17 +233,28 @@ class _QuickEntryScreenState extends State<QuickEntryScreen> {
       }
 
       final bandRaw = row[3].text.trim();
-      final band = _parseBand(bandRaw);
-      final freq =
-          bandRaw.contains('.') ? (double.tryParse(bandRaw) ?? 0.0) : 0.0;
+      final extraVal = row[9].text.trim();
+
+      // Fields with a dedicated slot in the main QSO window are routed
+      // there instead of into the generic adifFields bag, so Quick Entry
+      // and the Add/Edit QSO screen always agree on where a value lives.
+      const dedicatedFields = {'COMMENT', 'GRIDSQUARE', 'COUNTRY', 'STATE', 'FREQ'};
+      final adifFields = <String, String>{
+        if (extraVal.isNotEmpty && !dedicatedFields.contains(_extraField))
+          _extraField: extraVal,
+      };
+
+      final extraFreq = _extraField == 'FREQ' ? double.tryParse(extraVal) : null;
+      final freq = extraFreq ??
+          (bandRaw.contains('.') ? (double.tryParse(bandRaw) ?? 0.0) : 0.0);
+      var band = _parseBand(bandRaw);
+      if (band == 'Unknown' && freq > 0) {
+        band = BandFrequency.bandFromFrequency(freq);
+      }
 
       final mode = row[8].text.trim().isNotEmpty
           ? row[8].text.trim().toUpperCase()
           : 'SSB';
-      final extraVal = row[9].text.trim();
-      final adifFields = <String, String>{
-        if (extraVal.isNotEmpty) _extraField: extraVal,
-      };
 
       final qso = QsoEntry(
         id: const Uuid().v4(),
@@ -252,11 +264,18 @@ class _QuickEntryScreenState extends State<QuickEntryScreen> {
         mode: mode,
         rstSent: row[4].text.isNotEmpty ? row[4].text : '59',
         rstReceived: row[5].text.isNotEmpty ? row[5].text : '59',
+        comments: _extraField == 'COMMENT' ? extraVal : '',
         dateTime: dt,
         contactQth:
             row[6].text.trim().isNotEmpty ? row[6].text.trim() : null,
         contactName:
             row[7].text.trim().isNotEmpty ? row[7].text.trim() : null,
+        contactGrid:
+            _extraField == 'GRIDSQUARE' && extraVal.isNotEmpty ? extraVal : null,
+        contactCountry:
+            _extraField == 'COUNTRY' && extraVal.isNotEmpty ? extraVal : null,
+        contactState:
+            _extraField == 'STATE' && extraVal.isNotEmpty ? extraVal : null,
         adifFields: adifFields,
         tags: ['QuickEntry'],
       );

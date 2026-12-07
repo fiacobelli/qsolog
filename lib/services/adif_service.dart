@@ -179,7 +179,7 @@ class AdifService {
         callsign:        callsign,
         band:            band,
         frequency:       freq,
-        mode:            f['MODE'] ?? 'SSB',
+        mode:            _nonEmpty(f['MODE']) ?? _nonEmpty(f['SUBMODE']) ?? 'SSB',
         rstSent:         f['RST_SENT'] ?? '59',
         rstReceived:     f['RST_RCVD'] ?? '59',
         comments:        f['COMMENT'] ?? f['NOTES'] ?? '',
