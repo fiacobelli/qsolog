@@ -1,13 +1,18 @@
 // lib/services/app_state.dart
+import 'dart:async';
+import 'dart:io';
 import 'dart:math';
+import 'dart:ui' show AppExitResponse;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import '../models/models.dart';
 import '../plugins/plugin_registry.dart';
 import 'database_service.dart';
 import 'settings_service.dart';
 import 'qrz_service.dart';
+import 'rig_control_service.dart';
 
-class AppState extends ChangeNotifier {
+class AppState extends ChangeNotifier with WidgetsBindingObserver {
   List<QsoEntry> qsos = [];
   List<QsoEntry> filteredQsos = [];
   List<TagDefinition> tags = [];
@@ -28,6 +33,13 @@ class AppState extends ChangeNotifier {
   String contestName = '';
   String contestTxExchange = '';
   final QrzService qrzService = QrzService();
+
+  // Hamlib rig control (desktop only — see rig_control_spec.md)
+  final RigControlService _rigControl = RigControlService();
+  RigControlStatus rigControlStatus = RigControlStatus.disabled;
+  static bool get rigControlSupportedPlatform =>
+      !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
+  static bool get _rigControlSupportedPlatform => rigControlSupportedPlatform;
 
   /// All known plugins, in the user's chosen order.
   List<PluginInfo> get orderedPlugins =>
@@ -63,6 +75,7 @@ class AppState extends ChangeNotifier {
   double lastFreq = 14.225;
 
   Future<void> initialize() async {
+    WidgetsBinding.instance.addObserver(this);
     isLoading = true;
     notifyListeners();
     station = await SettingsService.loadStation();
@@ -96,6 +109,149 @@ class AppState extends ChangeNotifier {
     }
     isLoading = false;
     notifyListeners();
+    // Fire-and-forget: must never delay the first frame (ensureRunning can
+    // take up to ~2s if it has to launch rigctld).
+    unawaited(_refreshRigControl());
+  }
+
+  /// Checks rig-control connectivity for the active rig at startup and
+  /// updates [rigControlStatus]. Always resolves — never throws, never
+  /// blocks the caller for long on unsupported platforms. Unlike
+  /// [_handleRigChange] (used for switches/edits after startup), there's no
+  /// "previous" daemon to consider here — this just connects to (or starts)
+  /// whatever the active rig needs.
+  Future<void> _refreshRigControl() async {
+    if (!_rigControlSupportedPlatform) {
+      rigControlStatus = RigControlStatus.disabled;
+      return;
+    }
+    final rig = activeRig;
+    if (rig == null || !rig.rigControlEnabled) {
+      rigControlStatus = RigControlStatus.disabled;
+      notifyListeners();
+      return;
+    }
+    final ok = await _rigControl.ensureRunning(rig);
+    rigControlStatus = ok ? RigControlStatus.connected : RigControlStatus.unreachable;
+    notifyListeners();
+  }
+
+  /// Handles the active rig changing after startup — either a different
+  /// rig was selected, or the active rig's own hamlib settings were edited
+  /// and re-saved. [previousRig] must be captured *before* the change was
+  /// applied. See [RigControlService.switchRig] for what actually happens
+  /// to any running daemon.
+  Future<void> _handleRigChange(RigDefinition? previousRig) async {
+    if (!_rigControlSupportedPlatform) {
+      rigControlStatus = RigControlStatus.disabled;
+      return;
+    }
+    final rig = activeRig;
+    if (rig == null || !rig.rigControlEnabled) {
+      rigControlStatus = RigControlStatus.disabled;
+      unawaited(_rigControl.stopManagedDaemon(previousRig));
+      notifyListeners();
+      return;
+    }
+    final ok = await _rigControl.switchRig(previousRig, rig);
+    rigControlStatus = ok ? RigControlStatus.connected : RigControlStatus.unreachable;
+    notifyListeners();
+  }
+
+  /// True if [a] and [b] would make rigctld be launched/reached the same
+  /// way — i.e. no rig-control-relevant field differs. Used to skip
+  /// restarting the daemon on saves that don't actually touch it (renaming
+  /// a rig, changing its power, editing some other rig entirely).
+  bool _rigConfigEquivalent(RigDefinition? a, RigDefinition? b) {
+    if (a == null || b == null) return a == b;
+    return a.id == b.id &&
+        a.rigControlEnabled == b.rigControlEnabled &&
+        a.hamlibModelId == b.hamlibModelId &&
+        a.hamlibDevice == b.hamlibDevice &&
+        a.hamlibBaudRate == b.hamlibBaudRate &&
+        a.rigctldHost == b.rigctldHost &&
+        a.rigctldPort == b.rigctldPort &&
+        a.rigctldPath == b.rigctldPath;
+  }
+
+  /// Called when the window/app is about to close. If this app spawned the
+  /// active rig's `rigctld`, kill it rather than leaving it orphaned.
+  @override
+  Future<AppExitResponse> didRequestAppExit() async {
+    await _rigControl.stopManagedDaemon();
+    return AppExitResponse.exit;
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Polls the rig's live VFO right now and uses it to update
+  /// [lastFreq]/[lastBand]/[lastMode]. Never edits any already-logged QSO —
+  /// see rig_control_spec.md §9.3. Best-effort; failures are silently
+  /// ignored except for flipping [rigControlStatus] to [RigControlStatus.unreachable]
+  /// (or back to [RigControlStatus.connected] on success), so the status
+  /// icon reflects the rig's real, current reachability rather than just
+  /// whatever `ensureRunning` found at startup. Called both after logging a
+  /// QSO and when a new-entry screen opens, so even the very first QSO of a
+  /// session reflects the rig's live frequency rather than whatever was
+  /// last logged.
+  Future<void> pollRigNow() async {
+    final rig = activeRig;
+    if (rig == null || !rig.rigControlEnabled || rigControlStatus == RigControlStatus.disabled) {
+      return;
+    }
+    final vfo = await _rigControl.pollVfo(rig);
+    if (vfo == null) {
+      if (rigControlStatus != RigControlStatus.unreachable) {
+        rigControlStatus = RigControlStatus.unreachable;
+        notifyListeners();
+      }
+      return;
+    }
+    rigControlStatus = RigControlStatus.connected;
+    lastFreq = vfo.freqMhz;
+    lastBand = BandFrequency.bandFromFrequency(vfo.freqMhz);
+    final mappedMode = RigControlService.hamlibModeToApp(vfo.mode);
+    if (mappedMode != null) lastMode = mappedMode;
+    notifyListeners();
+  }
+
+  /// Pushes a frequency/mode change made in the UI out to the active rig.
+  /// Called by logging screens as the user edits frequency/band/mode.
+  /// No-ops instantly unless rig control is configured at all. Updates
+  /// [rigControlStatus] based on whether rigctld actually confirmed the
+  /// change, same as [pollRigNow].
+  Future<void> pushRigVfo(double freqMhz, String mode) async {
+    final rig = activeRig;
+    if (rig == null || !rig.rigControlEnabled || rigControlStatus == RigControlStatus.disabled) {
+      return;
+    }
+    final ok = await _rigControl.pushVfo(rig, freqMhz, mode);
+    final newStatus = ok ? RigControlStatus.connected : RigControlStatus.unreachable;
+    if (newStatus != rigControlStatus) {
+      rigControlStatus = newStatus;
+      notifyListeners();
+    }
+  }
+
+  /// Runs an explicit, user-triggered connection test against [rig] (which
+  /// may not be saved yet — used by the Settings "Test" button). If [rig]
+  /// is the currently active rig, also updates [rigControlStatus] to match
+  /// the result, so the status icon doesn't show stale data right after a
+  /// test proves it wrong.
+  Future<RigTestResult> testRigConnection(RigDefinition rig) async {
+    final result = await _rigControl.testConnection(rig);
+    if (activeRig?.id == rig.id) {
+      final newStatus = result.success ? RigControlStatus.connected : RigControlStatus.unreachable;
+      if (newStatus != rigControlStatus) {
+        rigControlStatus = newStatus;
+        notifyListeners();
+      }
+    }
+    return result;
   }
 
   /// Formats a distance in km according to the user's preferred unit
@@ -371,6 +527,7 @@ class AppState extends ChangeNotifier {
     lastMode = stamped.mode;
     lastFreq = stamped.frequency;
     await loadQsos();
+    unawaited(pollRigNow());
     return true;
   }
 
@@ -417,13 +574,25 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Persists [r]. Doesn't touch rig-control by itself — editing a rig's
+  /// hamlib settings only takes effect once it's (re)selected as active via
+  /// [setActiveRig], which is always called right after this from the
+  /// Settings screen and is where the actual restart/switch logic lives.
   Future<void> saveRigs(List<RigDefinition> r) async {
     rigs = r;
     await SettingsService.saveRigs(r);
     notifyListeners();
   }
 
-  Future<void> setActiveRig(String rigId) async {
+  /// Sets the active rig and, if its rig-control-relevant settings
+  /// actually changed from [previousRig] (a different rig selected, or the
+  /// same rig's hamlib config edited), restarts rig control accordingly —
+  /// see [_handleRigChange]. [previousRig] should be captured by the
+  /// caller *before* any related call to [saveRigs], since that already
+  /// mutates [rigs] and would make [activeRig] reflect the new config too
+  /// early. Defaults to the current [activeRig] if omitted.
+  Future<void> setActiveRig(String rigId, {RigDefinition? previousRig}) async {
+    previousRig ??= activeRig;
     station = StationSettings(
       callsign: station.callsign,
       operatorName: station.operatorName,
@@ -435,6 +604,8 @@ class AppState extends ChangeNotifier {
     );
     await SettingsService.saveStation(station);
     notifyListeners();
+    if (_rigConfigEquivalent(previousRig, activeRig)) return;
+    unawaited(_handleRigChange(previousRig));
   }
 
   Future<void> setActivePlugin(String plugin) async {
@@ -450,6 +621,12 @@ class AppState extends ChangeNotifier {
       return rigs.isNotEmpty ? rigs.first : null;
     }
   }
+
+  /// Lists every rig model Hamlib supports, for the Add/Edit Rig dialog's
+  /// model picker. Returns an empty list if Hamlib isn't found — the caller
+  /// shows "unavailable" rather than blocking rig setup.
+  Future<List<RigModel>> listHamlibModels({String? overridePath}) =>
+      _rigControl.listSupportedModels(overridePath: overridePath);
 
   List<QsoEntry> get selectedQsos =>
       qsos.where((q) => selectedIds.contains(q.id)).toList();

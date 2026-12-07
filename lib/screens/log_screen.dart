@@ -152,6 +152,26 @@ class _LogScreenState extends State<LogScreen> {
     }
   }
 
+  // Small passive status indicator for Hamlib rig control (rig_control_spec.md §8.2).
+  // Hidden entirely unless the active rig has rig control enabled.
+  Widget _rigStatusIcon(BuildContext context, AppState state) {
+    final rig = state.activeRig;
+    if (rig == null || !rig.rigControlEnabled) return const SizedBox.shrink();
+
+    final connected = state.rigControlStatus == RigControlStatus.connected;
+    final color = connected ? Colors.green : Colors.amber.shade800;
+    final message = connected
+        ? 'Rig control connected — ${rig.name} (${rig.rigctldHost}:${rig.rigctldPort})'
+        : 'Rig control enabled for ${rig.name}, but rigctld is not reachable';
+
+    return IconButton(
+      icon: Icon(Icons.settings_input_antenna, color: color),
+      tooltip: message,
+      onPressed: () =>
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message))),
+    );
+  }
+
   Future<void> _uploadToQrz(BuildContext context) async {
     final state = context.read<AppState>();
     if (state.qrzSettings.apiKey.isEmpty) {
@@ -390,6 +410,7 @@ class _LogScreenState extends State<LogScreen> {
               PopupMenuItem(child: const Text('Delete selected'), onTap: () => _deleteSelected(context)),
             ]),
           ] else ...[
+            _rigStatusIcon(context, state),
             IconButton(icon: const Icon(Icons.bar_chart), tooltip: 'Statistics', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StatsScreen()))),
             IconButton(icon: const Icon(Icons.map_outlined), tooltip: 'Map', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MapScreen()))),
             IconButton(icon: const Icon(Icons.cloud_upload), tooltip: 'Upload to QRZ', onPressed: () => _uploadToQrz(context)),

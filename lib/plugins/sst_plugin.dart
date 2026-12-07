@@ -27,6 +27,7 @@ class _SstPluginState extends State<SstPlugin> {
   double? _contactLat;
   double? _contactLon;
   String? _contactGrid;
+  int _rigPollKey = 0;
 
   @override
   void initState() {
@@ -36,6 +37,23 @@ class _SstPluginState extends State<SstPlugin> {
     _freq = state.lastFreq;
     _band = state.lastBand;
     _mode = state.lastMode;
+
+    // Poll the rig right now so the form reflects its live frequency/mode
+    // from the start — see rig_control_spec.md §9.3.
+    if (state.rigControlStatus != RigControlStatus.disabled) {
+      final seedFreq = _freq, seedBand = _band, seedMode = _mode;
+      state.pollRigNow().then((_) {
+        if (!mounted) return;
+        if (_freq == seedFreq && _band == seedBand && _mode == seedMode) {
+          setState(() {
+            _freq = state.lastFreq;
+            _band = state.lastBand;
+            _mode = state.lastMode;
+            _rigPollKey++;
+          });
+        }
+      });
+    }
   }
 
   @override
@@ -51,6 +69,25 @@ class _SstPluginState extends State<SstPlugin> {
     if (call.length < 3) return;
     setState(() => _lookingUp = true);
     final state = context.read<AppState>();
+
+    // Poll the rig right now too, so a frequency/mode change made while
+    // typing the callsign is captured before logging — see
+    // rig_control_spec.md §9.3.
+    if (state.rigControlStatus != RigControlStatus.disabled) {
+      final seedFreq = _freq, seedBand = _band, seedMode = _mode;
+      state.pollRigNow().then((_) {
+        if (!mounted) return;
+        if (_freq == seedFreq && _band == seedBand && _mode == seedMode) {
+          setState(() {
+            _freq = state.lastFreq;
+            _band = state.lastBand;
+            _mode = state.lastMode;
+            _rigPollKey++;
+          });
+        }
+      });
+    }
+
     if (state.qrzSettings.username.isEmpty) {
       setState(() => _lookingUp = false);
       return;
@@ -151,6 +188,7 @@ class _SstPluginState extends State<SstPlugin> {
 
             // Band / Freq / Mode
             BandFrequencySelector(
+              key: ValueKey(_rigPollKey),
               initialFreq: _freq,
               initialBand: _band,
               initialMode: _mode,

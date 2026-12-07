@@ -4,9 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../models/models.dart';
 import '../services/app_state.dart';
+import '../widgets/common_widgets.dart';
 import 'package:uuid/uuid.dart';
-
-const _contestModes = ['CW', 'SSB', 'FT8', 'FT4', 'RTTY', 'DIGITAL', 'PSK31', 'AM', 'FM'];
 
 class ContestPlugin extends StatefulWidget {
   const ContestPlugin({super.key});
@@ -18,7 +17,6 @@ class ContestPlugin extends StatefulWidget {
 class _ContestPluginState extends State<ContestPlugin> {
   final _contestNameCtrl = TextEditingController();
   final _callCtrl = TextEditingController();
-  final _modeCtrl = TextEditingController();
   final _rstRcvdCtrl = TextEditingController(text: '599');
   final _rstSentCtrl = TextEditingController(text: '599');
   final _nameCtrl = TextEditingController();
@@ -28,7 +26,7 @@ class _ContestPluginState extends State<ContestPlugin> {
   final _serialCtrl = TextEditingController(text: '1');
   late double _freq;
   late String _band;
-  late final TextEditingController _freqCtrl;
+  late String _mode;
   bool _lookingUp = false;
   int _count = 0;
   final _callFocusNode = FocusNode();
@@ -36,6 +34,7 @@ class _ContestPluginState extends State<ContestPlugin> {
   double? _contactLat;
   double? _contactLon;
   String? _contactGrid;
+  int _rigPollKey = 0;
 
   @override
   void initState() {
@@ -43,17 +42,32 @@ class _ContestPluginState extends State<ContestPlugin> {
     final state = context.read<AppState>();
     _freq = state.lastFreq;
     _band = state.lastBand;
-    _freqCtrl = TextEditingController(text: _freq.toStringAsFixed(5));
-    _modeCtrl.text = state.lastMode;
+    _mode = state.lastMode;
     _contestNameCtrl.text = state.contestName;
     _exchangeSentCtrl.text = state.contestTxExchange;
+
+    // Poll the rig right now so the form reflects its live frequency/mode
+    // from the start — see rig_control_spec.md §9.3.
+    if (state.rigControlStatus != RigControlStatus.disabled) {
+      final seedFreq = _freq, seedBand = _band, seedMode = _mode;
+      state.pollRigNow().then((_) {
+        if (!mounted) return;
+        if (_freq == seedFreq && _band == seedBand && _mode == seedMode) {
+          setState(() {
+            _freq = state.lastFreq;
+            _band = state.lastBand;
+            _mode = state.lastMode;
+            _rigPollKey++;
+          });
+        }
+      });
+    }
   }
 
   @override
   void dispose() {
     _contestNameCtrl.dispose();
     _callCtrl.dispose();
-    _modeCtrl.dispose();
     _rstRcvdCtrl.dispose();
     _rstSentCtrl.dispose();
     _nameCtrl.dispose();
@@ -61,25 +75,33 @@ class _ContestPluginState extends State<ContestPlugin> {
     _exchangeRcvdCtrl.dispose();
     _exchangeSentCtrl.dispose();
     _serialCtrl.dispose();
-    _freqCtrl.dispose();
     _callFocusNode.dispose();
     super.dispose();
-  }
-
-  void _onFreqChanged(String val) {
-    final freq = double.tryParse(val);
-    if (freq != null) {
-      setState(() {
-        _freq = freq;
-        _band = BandFrequency.bandFromFrequency(freq);
-      });
-    }
   }
 
   Future<void> _lookupCallsign(String call) async {
     if (call.length < 3) return;
     setState(() => _lookingUp = true);
     final state = context.read<AppState>();
+
+    // Poll the rig right now too, so a frequency/mode change made while
+    // typing the callsign is captured before logging — see
+    // rig_control_spec.md §9.3.
+    if (state.rigControlStatus != RigControlStatus.disabled) {
+      final seedFreq = _freq, seedBand = _band, seedMode = _mode;
+      state.pollRigNow().then((_) {
+        if (!mounted) return;
+        if (_freq == seedFreq && _band == seedBand && _mode == seedMode) {
+          setState(() {
+            _freq = state.lastFreq;
+            _band = state.lastBand;
+            _mode = state.lastMode;
+            _rigPollKey++;
+          });
+        }
+      });
+    }
+
     if (state.qrzSettings.username.isNotEmpty) {
       final data = await state.qrzService.lookupCallsign(call, state.qrzSettings);
       if (mounted && data != null) {
@@ -99,7 +121,7 @@ class _ContestPluginState extends State<ContestPlugin> {
 
     final serial = int.tryParse(_serialCtrl.text.trim()) ?? 1;
     final contestName = _contestNameCtrl.text.trim();
-    final mode = _modeCtrl.text.trim().isEmpty ? 'SSB' : _modeCtrl.text.trim().toUpperCase();
+    final mode = _mode.trim().isEmpty ? 'SSB' : _mode.trim().toUpperCase();
     final exchangeRcvd = _exchangeRcvdCtrl.text.trim();
     final exchangeSent = _exchangeSentCtrl.text.trim();
     final name = _nameCtrl.text.trim();
@@ -204,51 +226,18 @@ class _ContestPluginState extends State<ContestPlugin> {
             const SizedBox(height: 12),
 
             // Frequency / Band / Mode
-            Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: TextFormField(
-                    controller: _freqCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Frequency (MHz)',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    onChanged: _onFreqChanged,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  flex: 2,
-                  child: InputDecorator(
-                    decoration: const InputDecoration(
-                      labelText: 'Band',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    child: Text(_band, style: Theme.of(context).textTheme.bodyMedium),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  flex: 2,
-                  child: DropdownMenu<String>(
-                    controller: _modeCtrl,
-                    expandedInsets: EdgeInsets.zero,
-                    enableFilter: true,
-                    requestFocusOnTap: true,
-                    label: const Text('Mode'),
-                    dropdownMenuEntries: _contestModes
-                        .map((m) => DropdownMenuEntry(value: m, label: m))
-                        .toList(),
-                    onSelected: (v) {
-                      if (v != null) _modeCtrl.text = v;
-                    },
-                  ),
-                ),
-              ],
+            BandFrequencySelector(
+              key: ValueKey(_rigPollKey),
+              initialFreq: _freq,
+              initialBand: _band,
+              initialMode: _mode,
+              onChanged: (freq, band, mode) {
+                setState(() {
+                  _freq = freq;
+                  _band = band;
+                  _mode = mode;
+                });
+              },
             ),
             const SizedBox(height: 20),
 

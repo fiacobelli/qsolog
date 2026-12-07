@@ -1,6 +1,7 @@
 // lib/widgets/common_widgets.dart
 import 'package:flutter/material.dart';
 import 'package:country_flags/country_flags.dart';
+import 'dart:async';
 import 'dart:math';
 import '../models/models.dart';
 import '../services/app_state.dart';
@@ -170,6 +171,7 @@ class _BandFrequencySelectorState extends State<BandFrequencySelector> {
   late TextEditingController _freqCtrl;
   late String _band;
   late String _mode;
+  Timer? _rigPushDebounce;
 
   final List<String> _modes = ['SSB', 'CW', 'FT8', 'FT4', 'AM', 'FM', 'RTTY', 'PSK31', 'JS8', 'DIGITAL'];
 
@@ -184,7 +186,19 @@ class _BandFrequencySelectorState extends State<BandFrequencySelector> {
   @override
   void dispose() {
     _freqCtrl.dispose();
+    _rigPushDebounce?.cancel();
     super.dispose();
+  }
+
+  // Pushes the current frequency/mode out to the active rig (if rig control
+  // is connected), debounced so it doesn't fire on every keystroke. No-ops
+  // instantly when rig control isn't configured — see rig_control_spec.md §9.4.
+  void _pushToRig(double freq, String mode) {
+    final state = context.read<AppState>();
+    _rigPushDebounce?.cancel();
+    _rigPushDebounce = Timer(const Duration(milliseconds: 400), () {
+      state.pushRigVfo(freq, mode);
+    });
   }
 
   void _onFreqChanged(String val) {
@@ -193,6 +207,7 @@ class _BandFrequencySelectorState extends State<BandFrequencySelector> {
       final newBand = BandFrequency.bandFromFrequency(freq);
       setState(() => _band = newBand);
       widget.onChanged(freq, newBand, _mode);
+      _pushToRig(freq, _mode);
     }
   }
 
@@ -230,6 +245,7 @@ class _BandFrequencySelectorState extends State<BandFrequencySelector> {
                 setState(() => _mode = v);
                 final freq = double.tryParse(_freqCtrl.text) ?? widget.initialFreq;
                 widget.onChanged(freq, _band, v);
+                _pushToRig(freq, v);
               }
             },
           ),

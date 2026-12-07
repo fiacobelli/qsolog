@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:geolocator/geolocator.dart';
@@ -299,72 +300,279 @@ class _RigTabState extends State<_RigTab> {
     final existing = index != null ? _rigs[index] : null;
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
     final powerCtrl = TextEditingController(text: existing?.power.toStringAsFixed(0) ?? '100');
+    final deviceCtrl = TextEditingController(text: existing?.hamlibDevice ?? '');
+    final baudCtrl = TextEditingController(text: existing?.hamlibBaudRate?.toString() ?? '');
+    final hostCtrl = TextEditingController(text: existing?.rigctldHost ?? '127.0.0.1');
+    final portCtrl = TextEditingController(text: (existing?.rigctldPort ?? 4532).toString());
+    final pathCtrl = TextEditingController(text: existing?.rigctldPath ?? '');
+
+    bool rigControlEnabled = existing?.rigControlEnabled ?? false;
+    RigModel? selectedModel = existing?.hamlibModelId != null
+        ? RigModel(
+            id: existing!.hamlibModelId!,
+            mfg: '',
+            model: existing.hamlibModelLabel ?? 'Model #${existing.hamlibModelId}',
+          )
+        : null;
+    List<RigModel>? models;
+    bool loadingModels = false;
+    bool testingRig = false;
+    bool? testSuccess;
 
     showDialog(
       context: context,
-      builder: (_) => AlertDialog(
-        title: Text(existing != null ? 'Edit Rig' : 'Add Rig'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Rig Name',
-                hintText: 'e.g. Icom IC-7300',
-                border: OutlineInputBorder(),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) {
+          Future<void> loadModels() async {
+            setDialogState(() => loadingModels = true);
+            final state = context.read<AppState>();
+            final path = pathCtrl.text.trim();
+            final result = await state.listHamlibModels(overridePath: path.isEmpty ? null : path);
+            setDialogState(() {
+              models = result;
+              loadingModels = false;
+              if (selectedModel != null) {
+                final match = result.where((m) => m.id == selectedModel!.id);
+                if (match.isNotEmpty) selectedModel = match.first;
+              }
+            });
+          }
+
+          Future<void> testConnection() async {
+            setDialogState(() { testingRig = true; testSuccess = null; });
+            final testRig = RigDefinition(
+              id: existing?.id ?? 'test',
+              name: nameCtrl.text.trim().isEmpty ? 'Test' : nameCtrl.text.trim(),
+              power: double.tryParse(powerCtrl.text) ?? 100,
+              rigControlEnabled: true,
+              hamlibModelId: selectedModel?.id,
+              hamlibModelLabel: selectedModel?.label,
+              hamlibDevice: deviceCtrl.text.trim().isEmpty ? null : deviceCtrl.text.trim(),
+              hamlibBaudRate: int.tryParse(baudCtrl.text.trim()),
+              rigctldHost: hostCtrl.text.trim().isEmpty ? '127.0.0.1' : hostCtrl.text.trim(),
+              rigctldPort: int.tryParse(portCtrl.text.trim()) ?? 4532,
+              rigctldPath: pathCtrl.text.trim().isEmpty ? null : pathCtrl.text.trim(),
+            );
+            final result = await context.read<AppState>().testRigConnection(testRig);
+            setDialogState(() { testingRig = false; testSuccess = result.success; });
+            if (!result.success) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(result.message)),
+              );
+            }
+          }
+
+          return AlertDialog(
+            title: Text(existing != null ? 'Edit Rig' : 'Add Rig'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Rig Name',
+                      hintText: 'e.g. Icom IC-7300',
+                      border: OutlineInputBorder(),
+                    ),
+                    autofocus: true,
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: powerCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Power (Watts)',
+                      border: OutlineInputBorder(),
+                      suffixText: 'W',
+                    ),
+                    keyboardType: TextInputType.number,
+                  ),
+                  if (AppState.rigControlSupportedPlatform) ...[
+                    const SizedBox(height: 4),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: const Text('Enable Hamlib rig control for this rig'),
+                      value: rigControlEnabled,
+                      onChanged: (v) {
+                        setDialogState(() => rigControlEnabled = v ?? false);
+                        if (rigControlEnabled && models == null && !loadingModels) {
+                          loadModels();
+                        }
+                      },
+                    ),
+                    if (rigControlEnabled) ...[
+                      if (loadingModels)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 8),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                  width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                              SizedBox(width: 8),
+                              Text('Looking up rig models…', style: TextStyle(fontSize: 12)),
+                            ],
+                          ),
+                        )
+                      else if (models != null && models!.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Text(
+                            'Hamlib rigctld not found — rig model list unavailable. '
+                            'You can still fill in the fields below manually, or set an '
+                            'explicit path under Advanced.',
+                            style: TextStyle(fontSize: 12, color: Colors.orange.shade800),
+                          ),
+                        )
+                      else if (models != null)
+                        DropdownMenu<RigModel>(
+                          expandedInsets: EdgeInsets.zero,
+                          enableFilter: true,
+                          requestFocusOnTap: true,
+                          label: const Text('Rig Model'),
+                          initialSelection: selectedModel,
+                          dropdownMenuEntries: models!
+                              .map((m) => DropdownMenuEntry(value: m, label: '#${m.id}  ${m.label}'))
+                              .toList(),
+                          onSelected: (m) => setDialogState(() => selectedModel = m),
+                        ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: deviceCtrl,
+                        decoration: InputDecoration(
+                          labelText: 'Serial device (optional)',
+                          hintText: Platform.isWindows ? 'COM5' : '/dev/ttyUSB0',
+                          border: const OutlineInputBorder(),
+                          helperText: 'Leave blank for network-only/dummy rigs',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: baudCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Baud rate (optional)',
+                          border: OutlineInputBorder(),
+                          helperText: 'Leave blank to use the model default',
+                        ),
+                        keyboardType: TextInputType.number,
+                      ),
+                      const SizedBox(height: 12),
+                      ElevatedButton.icon(
+                        onPressed: testingRig ? null : testConnection,
+                        icon: testingRig
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              )
+                            : Icon(
+                                testSuccess == null
+                                    ? Icons.cable
+                                    : (testSuccess! ? Icons.check_circle : Icons.error),
+                              ),
+                        label: const Text('Test'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: testSuccess == null
+                              ? null
+                              : (testSuccess! ? Colors.green : Colors.red),
+                          foregroundColor: testSuccess == null ? null : Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        title: const Text('Advanced'),
+                        children: [
+                          TextField(
+                            controller: hostCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'rigctld host',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: portCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'rigctld port',
+                              border: OutlineInputBorder(),
+                            ),
+                            keyboardType: TextInputType.number,
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: pathCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'rigctld path override (optional)',
+                              helperText: 'Folder or full path to rigctld, if not on PATH',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: () {
+                                setDialogState(() => models = null);
+                                loadModels();
+                              },
+                              child: const Text('Re-scan models'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ],
               ),
-              autofocus: true,
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: powerCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Power (Watts)',
-                border: OutlineInputBorder(),
-                suffixText: 'W',
-              ),
-              keyboardType: TextInputType.number,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () {
-              if (nameCtrl.text.trim().isEmpty) return;
-              setState(() {
-                if (existing != null) {
-                  _rigs[index!] = RigDefinition(
-                    id: existing.id,
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+              ElevatedButton(
+                onPressed: () {
+                  if (nameCtrl.text.trim().isEmpty) return;
+                  final enabled = AppState.rigControlSupportedPlatform && rigControlEnabled;
+                  final rig = RigDefinition(
+                    id: existing?.id ?? DateTime.now().millisecondsSinceEpoch.toString(),
                     name: nameCtrl.text.trim(),
                     power: double.tryParse(powerCtrl.text) ?? 100,
+                    rigControlEnabled: enabled,
+                    hamlibModelId: enabled ? selectedModel?.id : null,
+                    hamlibModelLabel: enabled ? selectedModel?.label : null,
+                    hamlibDevice: enabled && deviceCtrl.text.trim().isNotEmpty
+                        ? deviceCtrl.text.trim()
+                        : null,
+                    hamlibBaudRate: enabled ? int.tryParse(baudCtrl.text.trim()) : null,
+                    rigctldHost: hostCtrl.text.trim().isEmpty ? '127.0.0.1' : hostCtrl.text.trim(),
+                    rigctldPort: int.tryParse(portCtrl.text.trim()) ?? 4532,
+                    rigctldPath: pathCtrl.text.trim().isEmpty ? null : pathCtrl.text.trim(),
                   );
-                } else {
-                  final newRig = RigDefinition(
-                    id: DateTime.now().millisecondsSinceEpoch.toString(),
-                    name: nameCtrl.text.trim(),
-                    power: double.tryParse(powerCtrl.text) ?? 100,
-                  );
-                  _rigs.add(newRig);
-                  // Auto-select if first rig
-                  if (_rigs.length == 1) _activeRigId = newRig.id;
-                }
-              });
-              _save();
-              Navigator.pop(context);
-            },
-            child: const Text('Save'),
-          ),
-        ],
+                  setState(() {
+                    if (existing != null) {
+                      _rigs[index!] = rig;
+                    } else {
+                      _rigs.add(rig);
+                      // Auto-select if first rig
+                      if (_rigs.length == 1) _activeRigId = rig.id;
+                    }
+                  });
+                  _save();
+                  Navigator.pop(dialogContext);
+                },
+                child: const Text('Save'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
   Future<void> _save() async {
     final state = context.read<AppState>();
+    final previousRig = state.activeRig;
     await state.saveRigs(_rigs);
-    await state.setActiveRig(_activeRigId);
+    await state.setActiveRig(_activeRigId, previousRig: previousRig);
   }
 
   @override

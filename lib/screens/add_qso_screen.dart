@@ -39,6 +39,7 @@ class _AddQsoScreenState extends State<AddQsoScreen> {
   bool _lookingUp = false;
   String? _lookupError;
   double? _contactLat, _contactLon;
+  int _rigPollKey = 0;
 
   @override
   void initState() {
@@ -63,6 +64,25 @@ class _AddQsoScreenState extends State<AddQsoScreen> {
     _tags = q?.tags ?? List.from(widget.prefilledTags ?? []);
     _contactLat = q?.contactLat;
     _contactLon = q?.contactLon;
+
+    // For a brand-new QSO (not editing, not prefilled from a spot), poll the
+    // rig right now so the form reflects its live frequency/mode from the
+    // start rather than whatever was last logged — see rig_control_spec.md §9.3.
+    if (q == null && widget.prefilledFreq == null &&
+        state.rigControlStatus != RigControlStatus.disabled) {
+      final seedFreq = _freq, seedBand = _band, seedMode = _mode;
+      state.pollRigNow().then((_) {
+        if (!mounted) return;
+        if (_freq == seedFreq && _band == seedBand && _mode == seedMode) {
+          setState(() {
+            _freq = state.lastFreq;
+            _band = state.lastBand;
+            _mode = state.lastMode;
+            _rigPollKey++;
+          });
+        }
+      });
+    }
   }
 
   String _formatDateTime(DateTime dt) {
@@ -97,6 +117,25 @@ class _AddQsoScreenState extends State<AddQsoScreen> {
     if (_callCtrl.text.trim().isEmpty) return;
     setState(() { _lookingUp = true; _lookupError = null; });
     final state = context.read<AppState>();
+
+    // Poll the rig right now too, so a frequency/mode change made while
+    // typing the callsign is captured before logging — see
+    // rig_control_spec.md §9.3.
+    if (state.rigControlStatus != RigControlStatus.disabled) {
+      final seedFreq = _freq, seedBand = _band, seedMode = _mode;
+      state.pollRigNow().then((_) {
+        if (!mounted) return;
+        if (_freq == seedFreq && _band == seedBand && _mode == seedMode) {
+          setState(() {
+            _freq = state.lastFreq;
+            _band = state.lastBand;
+            _mode = state.lastMode;
+            _rigPollKey++;
+          });
+        }
+      });
+    }
+
     final data = await state.qrzService.lookupCallsign(_callCtrl.text.trim(), state.qrzSettings);
     setState(() { _lookingUp = false; });
     if (data != null) {
@@ -254,6 +293,7 @@ class _AddQsoScreenState extends State<AddQsoScreen> {
 
               // Freq / Band / Mode
               BandFrequencySelector(
+                key: ValueKey(_rigPollKey),
                 initialFreq: _freq,
                 initialBand: _band,
                 initialMode: _mode,

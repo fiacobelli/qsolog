@@ -134,15 +134,90 @@ class RigDefinition {
   String name;
   double power;
 
-  RigDefinition({required this.id, required this.name, this.power = 100});
+  // Hamlib rig control (all optional — a rig with no model set has no
+  // control capability and the app behaves as if this feature doesn't exist)
+  bool rigControlEnabled;
+  int? hamlibModelId;       // Hamlib's numeric model id, e.g. 3081
+  String? hamlibModelLabel; // cached "Mfg Model" text for display without re-querying
+  String? hamlibDevice;     // serial port, e.g. "COM5" / "/dev/ttyUSB0" — null for network/dummy rigs
+  int? hamlibBaudRate;      // e.g. 19200; null = let rigctld pick the model default
+  String rigctldHost;
+  int rigctldPort;
+  String? rigctldPath;      // optional override: full path to the rigctld executable/folder
 
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'power': power};
+  RigDefinition({
+    required this.id,
+    required this.name,
+    this.power = 100,
+    this.rigControlEnabled = false,
+    this.hamlibModelId,
+    this.hamlibModelLabel,
+    this.hamlibDevice,
+    this.hamlibBaudRate,
+    this.rigctldHost = '127.0.0.1',
+    this.rigctldPort = 4532,
+    this.rigctldPath,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'power': power,
+    'rigControlEnabled': rigControlEnabled,
+    'hamlibModelId': hamlibModelId,
+    'hamlibModelLabel': hamlibModelLabel,
+    'hamlibDevice': hamlibDevice,
+    'hamlibBaudRate': hamlibBaudRate,
+    'rigctldHost': rigctldHost,
+    'rigctldPort': rigctldPort,
+    'rigctldPath': rigctldPath,
+  };
 
   factory RigDefinition.fromJson(Map<String, dynamic> json) => RigDefinition(
     id: json['id'] ?? '',
     name: json['name'] ?? '',
     power: json['power'] != null ? (json['power'] as num).toDouble() : 100,
+    rigControlEnabled: json['rigControlEnabled'] ?? false,
+    hamlibModelId: json['hamlibModelId'],
+    hamlibModelLabel: json['hamlibModelLabel'],
+    hamlibDevice: json['hamlibDevice'],
+    hamlibBaudRate: json['hamlibBaudRate'],
+    rigctldHost: json['rigctldHost'] ?? '127.0.0.1',
+    rigctldPort: json['rigctldPort'] ?? 4532,
+    rigctldPath: json['rigctldPath'],
   );
+}
+
+/// A single rig model Hamlib knows how to control, as listed by `rigctld -l`.
+class RigModel {
+  final int id;
+  final String mfg;
+  final String model;
+
+  const RigModel({required this.id, required this.mfg, required this.model});
+
+  String get label => '$mfg $model';
+}
+
+/// A rig's live frequency + mode, as read from `rigctld`.
+class RigVfo {
+  final double freqMhz;
+  final String mode; // raw Hamlib mode name, e.g. "USB", "CW"
+
+  const RigVfo({required this.freqMhz, required this.mode});
+}
+
+/// Rig-control connectivity, surfaced in the UI as a small status indicator.
+enum RigControlStatus { disabled, unreachable, connected }
+
+/// Result of an explicit, user-triggered rig connection test (Settings → Rig
+/// → Test button). [message] is a short human-readable summary, shown as a
+/// toast on failure.
+class RigTestResult {
+  final bool success;
+  final String message;
+
+  const RigTestResult(this.success, this.message);
 }
 
 class StationSettings {

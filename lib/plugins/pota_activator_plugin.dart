@@ -45,6 +45,7 @@ class _PotaActivatorPluginState extends State<PotaActivatorPlugin> {
   bool _parkNameEditedByUser = false;
   // Guards the listener above while we set the controller's text ourselves.
   bool _settingParkNameProgrammatically = false;
+  int _rigPollKey = 0;
 
   @override
   void initState() {
@@ -57,6 +58,23 @@ class _PotaActivatorPluginState extends State<PotaActivatorPlugin> {
     _parkNameCtrl.addListener(() {
       if (!_settingParkNameProgrammatically) _parkNameEditedByUser = true;
     });
+
+    // Poll the rig right now so the form reflects its live frequency from
+    // the start — see rig_control_spec.md §9.3. Mode is left alone here
+    // since the user must explicitly select one for this plugin.
+    if (state.rigControlStatus != RigControlStatus.disabled) {
+      final seedFreq = _freq, seedBand = _band;
+      state.pollRigNow().then((_) {
+        if (!mounted) return;
+        if (_freq == seedFreq && _band == seedBand) {
+          setState(() {
+            _freq = state.lastFreq;
+            _band = state.lastBand;
+            _rigPollKey++;
+          });
+        }
+      });
+    }
   }
 
   @override
@@ -138,6 +156,25 @@ class _PotaActivatorPluginState extends State<PotaActivatorPlugin> {
 
     // QRZ lookup for state/name
     final state = context.read<AppState>();
+
+    // Poll the rig right now too, so a frequency/mode change made while
+    // typing the callsign is captured before logging — see
+    // rig_control_spec.md §9.3.
+    if (state.rigControlStatus != RigControlStatus.disabled) {
+      final seedFreq = _freq, seedBand = _band, seedMode = _mode;
+      state.pollRigNow().then((_) {
+        if (!mounted) return;
+        if (_freq == seedFreq && _band == seedBand && _mode == seedMode) {
+          setState(() {
+            _freq = state.lastFreq;
+            _band = state.lastBand;
+            _mode = state.lastMode;
+            _rigPollKey++;
+          });
+        }
+      });
+    }
+
     if (state.qrzSettings.username.isNotEmpty) {
       final data = await state.qrzService.lookupCallsign(call, state.qrzSettings);
       if (mounted && data != null) {
@@ -257,6 +294,7 @@ class _PotaActivatorPluginState extends State<PotaActivatorPlugin> {
           ),
           const SizedBox(height: 16),
           BandFrequencySelector(
+            key: ValueKey(_rigPollKey),
             initialFreq: _freq,
             initialBand: _band,
             initialMode: _mode,
@@ -304,6 +342,7 @@ class _PotaActivatorPluginState extends State<PotaActivatorPlugin> {
         children: [
           // Quick freq/mode change
           BandFrequencySelector(
+            key: ValueKey(_rigPollKey),
             initialFreq: _freq,
             initialBand: _band,
             initialMode: _mode,
