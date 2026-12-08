@@ -99,35 +99,67 @@ class RigControlService {
 
   // ── Executable discovery ────────────────────────────────────────────────
 
-  Future<String?> _findExecutable(String? overridePath) async {
+  /// Expands a leading `~` to the user's home directory — the shell does
+  /// this normally, but a raw path typed into a text field and handed
+  /// straight to `dart:io` never gets that expansion.
+  String _expandHome(String path) {
+    if (!path.startsWith('~')) return path;
+    final home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
+    if (home == null || home.isEmpty) return path;
+    if (path == '~') return home;
+    if (path.startsWith('~/') || path.startsWith('~\\')) {
+      return '$home${path.substring(1)}';
+    }
+    return path;
+  }
+
+  Future<String?> _findExecutable(String? overridePath) async =>
+      (await _locateExecutable(overridePath)).path;
+
+  /// Same search as [_findExecutable], but also returns every location it
+  /// checked (in order), so a "not found" result can tell the user exactly
+  /// where it looked instead of a generic message.
+  Future<({String? path, List<String> tried})> _locateExecutable(String? overridePath) async {
     final exeName = Platform.isWindows ? 'rigctld.exe' : 'rigctld';
+    final tried = <String>[];
 
     if (overridePath != null && overridePath.trim().isNotEmpty) {
-      final raw = overridePath.trim();
+      var raw = _expandHome(overridePath.trim());
+      if (raw.length > 1 &&
+          (raw.endsWith('/') || raw.endsWith('\\')) &&
+          !raw.endsWith(':\\')) {
+        raw = raw.substring(0, raw.length - 1);
+      }
+      tried.add(raw);
       try {
-        if (await File(raw).exists()) return raw;
-        final inDir = '$raw${Platform.pathSeparator}$exeName';
-        if (await File(inDir).exists()) return inDir;
+        if (await File(raw).exists()) return (path: raw, tried: tried);
+      } catch (_) {}
+      final inDir = '$raw${Platform.pathSeparator}$exeName';
+      tried.add(inDir);
+      try {
+        if (await File(inDir).exists()) return (path: inDir, tried: tried);
       } catch (_) {}
     }
 
     try {
       final which = Platform.isWindows ? 'where' : 'which';
+      tried.add('$which rigctld');
       final result = await Process.run(which, ['rigctld']);
       if (result.exitCode == 0) {
         final out = (result.stdout as String).trim();
-        if (out.isNotEmpty) return out.split('\n').first.trim();
+        if (out.isNotEmpty) return (path: out.split('\n').first.trim(), tried: tried);
       }
     } catch (_) {}
 
     final dirs = Platform.isWindows ? _commonWindowsDirs : _commonUnixDirs;
     for (final dir in dirs) {
+      final candidatePath = '$dir${Platform.pathSeparator}$exeName';
+      tried.add(candidatePath);
       try {
-        final candidate = File('$dir${Platform.pathSeparator}$exeName');
-        if (await candidate.exists()) return candidate.path;
+        if (await File(candidatePath).exists()) return (path: candidatePath, tried: tried);
       } catch (_) {}
     }
-    return null;
+    return (path: null, tried: tried);
   }
 
   // ── Discovery & auto-start ──────────────────────────────────────────────
@@ -191,12 +223,15 @@ class RigControlService {
     if (rig.hamlibModelId == null) {
       return (success: false, message: 'No rig model selected.');
     }
-    final exe = await _findExecutable(rig.rigctldPath);
+    final located = await _locateExecutable(rig.rigctldPath);
+    final exe = located.path;
     if (exe == null) {
       return (
         success: false,
-        message: 'rigctld executable not found. Install Hamlib, or set its '
-            'location under Advanced.',
+        message: 'rigctld executable not found. Checked:\n'
+            '${located.tried.map((p) => '  • $p').join('\n')}\n'
+            'Install Hamlib, or set its exact location (folder or full path '
+            'to the rigctld binary) under Advanced.',
       );
     }
 
