@@ -1,7 +1,7 @@
 name: qsolog
 description: QSOLog - Ham Radio QSO Logger
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.26.12+1
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -33,6 +33,7 @@ dependencies:
   sqlite3_flutter_libs: ^0.6.0+eol
   geolocator: ^14.0.3
   ffi: ^2.1.0
+  package_info_plus: ^10.2.2
 
 dev_dependencies:
   dmg: ^0.1.10

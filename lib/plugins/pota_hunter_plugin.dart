@@ -1,4 +1,5 @@
 // lib/plugins/pota_hunter_plugin.dart
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:http/http.dart' as http;
@@ -514,6 +515,9 @@ class _PotaContactFormState extends State<_PotaContactForm> {
     _contactGrid = widget.spot.grid.isNotEmpty ? widget.spot.grid : null;
     // Seed country from spot list; park detail API may override with a richer value
     _contactCountry = widget.spot.entity.isNotEmpty ? widget.spot.entity : null;
+
+    // Tune the rig to this spot's frequency/mode, if rig control is connected.
+    unawaited(context.read<AppState>().pushRigVfo(_freq, _mode));
 
     WidgetsBinding.instance.addPostFrameCallback((_) => _init());
   }

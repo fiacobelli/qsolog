@@ -307,19 +307,36 @@ class RigControlService {
       if (exe == null) return [];
       final result = await Process.run(exe, ['-l']).timeout(const Duration(seconds: 10));
       final out = result.stdout is String ? result.stdout as String : '';
+      final lines = out.split('\n').map((l) => l.replaceAll('\r', '')).toList();
+
+      // `rigctld -l` uses fixed-width columns, but the exact widths vary
+      // across Hamlib builds — derive each column's start offset from the
+      // header row itself (" Rig #  Mfg   Model   Version  Status  Macro")
+      // instead of hardcoding positions.
+      final header = lines.firstWhere(
+        (l) => l.contains('Mfg') && l.contains('Model'),
+        orElse: () => '',
+      );
+      final mfgStart = header.indexOf('Mfg');
+      final modelStart = header.indexOf('Model');
+      final versionStart = header.indexOf('Version');
       final models = <RigModel>[];
-      for (final line in out.split('\n')) {
-        final trimmed = line.trim();
-        if (trimmed.isEmpty) continue;
-        final m = RegExp(r'^(\d+)\s+(.*)$').firstMatch(trimmed);
-        if (m == null) continue; // header row or stray output
-        final id = int.tryParse(m.group(1)!);
-        if (id == null) continue;
-        final rest = m.group(2)!.trim();
-        final parts = rest.split(RegExp(r'\s{2,}')).where((s) => s.isNotEmpty).toList();
-        if (parts.length < 2) continue;
-        models.add(RigModel(id: id, mfg: parts[0].trim(), model: parts[1].trim()));
+      if (mfgStart >= 0 && modelStart > mfgStart) {
+        final end = versionStart > modelStart ? versionStart : -1;
+        for (final line in lines) {
+          if (line.trim().isEmpty || line == header) continue;
+          final idStr = line.substring(0, mfgStart.clamp(0, line.length)).trim();
+          final id = int.tryParse(idStr);
+          if (id == null) continue; // header row or stray output
+          final lineEnd = end > 0 ? end : line.length;
+          final padded = line.length >= lineEnd ? line : line.padRight(lineEnd);
+          final mfg = padded.substring(mfgStart, modelStart).trim();
+          final model = padded.substring(modelStart, lineEnd).trim();
+          if (mfg.isEmpty && model.isEmpty) continue;
+          models.add(RigModel(id: id, mfg: mfg, model: model));
+        }
       }
+      models.sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
       if (models.isNotEmpty) _cachedModels = models;
       return models;
     } catch (_) {

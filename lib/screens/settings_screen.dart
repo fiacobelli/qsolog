@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import '../models/models.dart';
 import '../services/app_state.dart';
 import '../app_themes.dart';
@@ -16,11 +17,15 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProviderStateMixin {
   late TabController _tabs;
+  String? _versionLabel;
 
   @override
   void initState() {
     super.initState();
     _tabs = TabController(length: 5, vsync: this, initialIndex: widget.initialTabIndex);
+    PackageInfo.fromPlatform().then((info) {
+      if (mounted) setState(() => _versionLabel = 'QSOLog v${info.version}');
+    });
   }
 
   @override
@@ -33,7 +38,15 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Settings'),
+        title: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Settings'),
+            if (_versionLabel != null)
+              Text(_versionLabel!, style: const TextStyle(fontSize: 11, color: Colors.white70)),
+          ],
+        ),
         bottom: TabBar(
           controller: _tabs,
           labelColor: Colors.white,
@@ -393,7 +406,7 @@ class _RigTabState extends State<_RigTab> {
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
                       controlAffinity: ListTileControlAffinity.leading,
-                      title: const Text('Enable Hamlib rig control for this rig'),
+                      title: const Text('Enable rig control. Hamlib must be installed'),
                       value: rigControlEnabled,
                       onChanged: (v) {
                         setDialogState(() => rigControlEnabled = v ?? false);
@@ -433,7 +446,7 @@ class _RigTabState extends State<_RigTab> {
                           label: const Text('Rig Model'),
                           initialSelection: selectedModel,
                           dropdownMenuEntries: models!
-                              .map((m) => DropdownMenuEntry(value: m, label: '#${m.id}  ${m.label}'))
+                              .map((m) => DropdownMenuEntry(value: m, label: m.label))
                               .toList(),
                           onSelected: (m) => setDialogState(() => selectedModel = m),
                         ),
