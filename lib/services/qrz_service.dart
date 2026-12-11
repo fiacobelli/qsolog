@@ -63,7 +63,7 @@ class QrzService {
     if (settings.username.isEmpty || settings.password.isEmpty) return false;
     try {
       final response = await http.get(Uri.parse(
-          '$_xmlBase?username=${settings.username}&password=${settings.password}&agent=QSOLog1.0'),
+          '$_xmlBase?username=${settings.username}&password=${settings.password}&agent=Log5991.0'),
       ).timeout(timeout);
       final doc = XmlDocument.parse(response.body);
       final key = doc.findAllElements('Key').firstOrNull?.innerText;
@@ -195,7 +195,7 @@ class QrzService {
     try {
       final response = await http.post(
         Uri.parse(_apiBase),
-        headers: {'User-Agent': 'QSOLog/1.0'},
+        headers: {'User-Agent': 'Log599/1.0'},
         body: {'KEY': settings.apiKey, 'ACTION': 'STATUS'},
       ).timeout(const Duration(seconds: 15));
       return response.body.contains('RESULT=OK') ||
@@ -234,7 +234,7 @@ class QrzService {
       try {
         final response = await http.post(
           Uri.parse(_apiBase),
-          headers: {'User-Agent': 'QSOLog/1.0'},
+          headers: {'User-Agent': 'Log599/1.0'},
           body: {'KEY': settings.apiKey, 'ACTION': 'INSERT', 'ADIF': '${records[i]}<EOR>'},
         ).timeout(const Duration(seconds: 30));
         final rb = response.body;
@@ -295,7 +295,7 @@ class QrzService {
       try {
         final response = await http.post(
           Uri.parse(_apiBase),
-          headers: {'User-Agent': 'QSOLog/1.0'},
+          headers: {'User-Agent': 'Log599/1.0'},
           body: {
             'KEY': settings.apiKey,
             'ACTION': 'FETCH',

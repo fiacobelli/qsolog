@@ -1,5 +1,6 @@
 // lib/services/app_state.dart
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:ui' show AppExitResponse;
@@ -78,6 +79,22 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     isLoading = true;
     notifyListeners();
+    await _loadSettingsFromDisk();
+    await loadQsos();
+    // Seed last band/mode/freq from most recent QSO
+    if (qsos.isNotEmpty) {
+      lastBand = qsos.first.band;
+      lastMode = qsos.first.mode;
+      lastFreq = qsos.first.frequency;
+    }
+    isLoading = false;
+    notifyListeners();
+    // Fire-and-forget: must never delay the first frame (ensureRunning can
+    // take up to ~2s if it has to launch rigctld).
+    unawaited(_refreshRigControl());
+  }
+
+  Future<void> _loadSettingsFromDisk() async {
     station = await SettingsService.loadStation();
     qrzSettings = await SettingsService.loadQrz();
     tags = await SettingsService.loadTags();
@@ -100,18 +117,34 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
     contestName = await SettingsService.loadContestName();
     contestTxExchange = await SettingsService.loadContestTxExchange();
-    await loadQsos();
-    // Seed last band/mode/freq from most recent QSO
-    if (qsos.isNotEmpty) {
-      lastBand = qsos.first.band;
-      lastMode = qsos.first.mode;
-      lastFreq = qsos.first.frequency;
+  }
+
+  /// Serializes every persisted setting (station, QRZ credentials, rigs,
+  /// tags, prefs, links) into a gzip-compressed JSON blob — not meant to be
+  /// a security measure, just to keep the exported file from being a plain
+  /// readable text dump of e.g. QRZ credentials. Used by the Settings >
+  /// Prefs export/import backup feature.
+  Future<Uint8List> exportSettingsBytes() async {
+    final map = await SettingsService.exportAllSettings();
+    final jsonBytes = utf8.encode(jsonEncode(map));
+    return Uint8List.fromList(GZipCodec().encode(jsonBytes));
+  }
+
+  /// Restores settings from a blob produced by [exportSettingsBytes] and
+  /// reloads this AppState's in-memory fields to match. Returns false
+  /// (never throws) if the file isn't a valid settings backup.
+  Future<bool> importSettingsBytes(Uint8List bytes) async {
+    try {
+      final jsonBytes = GZipCodec().decode(bytes);
+      final map = jsonDecode(utf8.decode(jsonBytes)) as Map<String, dynamic>;
+      await SettingsService.importAllSettings(map);
+      await _loadSettingsFromDisk();
+      notifyListeners();
+      unawaited(_refreshRigControl());
+      return true;
+    } catch (_) {
+      return false;
     }
-    isLoading = false;
-    notifyListeners();
-    // Fire-and-forget: must never delay the first frame (ensureRunning can
-    // take up to ~2s if it has to launch rigctld).
-    unawaited(_refreshRigControl());
   }
 
   /// Checks rig-control connectivity for the active rig at startup and

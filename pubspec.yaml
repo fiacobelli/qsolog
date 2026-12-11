@@ -1,5 +1,5 @@
-name: qsolog
-description: QSOLog - Ham Radio QSO Logger
+name: log599
+description: Log599 - Ham Radio QSO Logger
 publish_to: 'none'
 version: 1.26.12+1
 

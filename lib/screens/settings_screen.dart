@@ -1,8 +1,10 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:file_picker/file_picker.dart';
 import '../models/models.dart';
 import '../services/app_state.dart';
 import '../app_themes.dart';
@@ -24,7 +26,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     super.initState();
     _tabs = TabController(length: 5, vsync: this, initialIndex: widget.initialTabIndex);
     PackageInfo.fromPlatform().then((info) {
-      if (mounted) setState(() => _versionLabel = 'QSOLog v${info.version}');
+      if (mounted) setState(() => _versionLabel = 'Log599 v${info.version}');
     });
   }
 
@@ -955,6 +957,55 @@ class _PrefsTabState extends State<_PrefsTab> {
         const SnackBar(content: Text('Preferences saved')));
   }
 
+  Future<void> _exportSettings() async {
+    final state = context.read<AppState>();
+    final bytes = await state.exportSettingsBytes();
+    final now = DateTime.now();
+    final date = '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
+    final uri = await FilePicker.saveFile(
+      dialogTitle: 'Save Settings Backup',
+      fileName: 'log599_settings_$date.settings',
+      allowedExtensions: ['settings'],
+      type: FileType.custom,
+      bytes: bytes,
+    );
+    if (uri != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Settings exported')));
+    }
+  }
+
+  Future<void> _importSettings() async {
+    final file = await FilePicker.pickFile(
+        type: FileType.custom, allowedExtensions: ['settings']);
+    if (file == null) return;
+
+    Uint8List bytes;
+    try {
+      bytes = await file.readAsBytes();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Failed to read file: $e')));
+      }
+      return;
+    }
+
+    final state = context.read<AppState>();
+    final ok = await state.importSettingsBytes(bytes);
+    if (!mounted) return;
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Failed to import settings: invalid or corrupted file')));
+      return;
+    }
+    // Re-enter Settings fresh so every tab's local state (each copied from
+    // AppState at initState time) reflects the just-imported values.
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => const SettingsScreen(initialTabIndex: 3)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
@@ -1056,6 +1107,36 @@ class _PrefsTabState extends State<_PrefsTab> {
               icon: const Icon(Icons.save),
               label: const Text('Save Preferences'),
             ),
+          ),
+          const SizedBox(height: 32),
+
+          // ── Backup & Restore ──
+          const Text('Backup & Restore',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+          const SizedBox(height: 4),
+          const Text(
+              'Export all app settings (station, rigs, QRZ credentials, tags, '
+              'prefs, links) to a file, or restore them from one.',
+              style: TextStyle(fontSize: 13, color: Colors.grey)),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: _exportSettings,
+                  icon: const Icon(Icons.upload_file),
+                  label: const Text('Export Settings'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: _importSettings,
+                  icon: const Icon(Icons.download),
+                  label: const Text('Import Settings'),
+                ),
+              ),
+            ],
           ),
         ],
       ),

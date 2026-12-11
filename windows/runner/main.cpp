@@ -39,7 +39,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // Wider than a typical mobile-style form factor so wide rows in plugin
   // screens (e.g. POTA hunter/activator) don't overflow horizontally.
   Win32Window::Size size(900, 910);
-  if (!window.Create(L"qsolog", origin, size)) {
+  if (!window.Create(L"Log599", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

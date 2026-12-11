@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'services/database_service.dart';
+import 'services/settings_service.dart';
 import 'services/app_state.dart';
 import 'screens/log_screen.dart';
 import 'app_themes.dart';
@@ -18,18 +19,19 @@ void main() async {
     statusBarBrightness: Brightness.dark,
   ));
 
+  await SettingsService.migrateLegacyWindowsPrefs();
   await DatabaseService.initialize();
 
   runApp(
     ChangeNotifierProvider(
       create: (_) => AppState()..initialize(),
-      child: const QsoLogApp(),
+      child: const Log599App(),
     ),
   );
 }
 
-class QsoLogApp extends StatelessWidget {
-  const QsoLogApp({super.key});
+class Log599App extends StatelessWidget {
+  const Log599App({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +39,7 @@ class QsoLogApp extends StatelessWidget {
     final theme = AppThemes.get(themeId);
 
     return MaterialApp(
-      title: 'QSOLog',
+      title: 'Log599',
       debugShowCheckedModeBanner: false,
       theme: theme.copyWith(
         // Ensure AppBar always accounts for the status bar height on Android.

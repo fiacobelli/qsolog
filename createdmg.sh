@@ -1,11 +1,11 @@
 #!/bin/zsh
 create-dmg \
-  --volname "QSOLog Installer" \
+  --volname "Log599 Installer" \
   --window-pos 200 120 \
   --window-size 800 400 \
   --icon-size 100 \
-  --icon "qsolog.app" 200 190 \
-  --hide-extension "qsolog.app" \
+  --icon "Log599.app" 200 190 \
+  --hide-extension "Log599.app" \
   --app-drop-link 600 190 \
-  "build/qsolog.dmg" \
-  "build/macos/Build/Products/Release/qsolog.app"
+  "build/log599.dmg" \
+  "build/macos/Build/Products/Release/Log599.app"

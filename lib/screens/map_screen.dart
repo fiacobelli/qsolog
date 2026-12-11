@@ -190,7 +190,7 @@ class _MapScreenState extends State<MapScreen> {
                 TileLayer(
                   urlTemplate:
                       'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.yourname.qsolog',
+                  userAgentPackageName: 'com.fid.log599',
                   maxZoom: 18,
                 ),
                 if (polylines.isNotEmpty)

@@ -6,7 +6,7 @@ confirmed before implementation starts; each has a recommended default.
 
 ## 1. Goal
 
-Let QSOLog talk to the user's radio through [Hamlib](https://hamlib.github.io/)'s
+Let Log599 talk to the user's radio through [Hamlib](https://hamlib.github.io/)'s
 `rigctld` daemon, so that:
 
 1. The app can discover and (best-effort) auto-start `rigctld` if it isn't
@@ -34,7 +34,7 @@ builds are unaffected and don't pay any cost for this feature.
 
 ## 3. Dependencies
 
-QSOLog does **not** bundle Hamlib. The user must install it themselves
+Log599 does **not** bundle Hamlib. The user must install it themselves
 (`brew install hamlib`, `apt install libhamlib-utils`, the Hamlib Windows
 installer, etc.) and either have `rigctld` on `PATH` or point the app at it
 explicitly (see §8). This should be documented in a new `rig_setup.md`,
@@ -183,7 +183,7 @@ Future<void> pushVfo(RigDefinition rig, double freqMhz, String? mode); // §9.4
 `RigVfo` is a tiny new model: `{ double freqMhz, String mode }`.
 
 Hamlib mode names (`USB`, `LSB`, `CW`, `FM`, `AM`, `RTTY`, `PKTUSB`, …) don't
-match QSOLog's ADIF-style mode strings 1:1 — needs a small mapping table
+match Log599's ADIF-style mode strings 1:1 — needs a small mapping table
 both directions (e.g. Hamlib `PKTUSB` ⇄ app `FT8`/`PSK31`/etc. is lossy in
 the rig→app direction, since the rig has no idea which digital mode is
 running on top of USB). See §13 for how to handle this.
@@ -346,7 +346,7 @@ isn't a versioned migration system, just JSON with optional keys.
    use Hamlib's model `#1` ("Dummy") to test auto-start and the VFO
    protocol end-to-end without real hardware.
 3. **`rigctld` already running** (started manually or by another app):
-   confirm QSOLog detects it and does not spawn a second instance.
+   confirm Log599 detects it and does not spawn a second instance.
 4. **Real rig over serial**, at least one model, to validate `-m`/`-r`/`-s`
    argument correctness and real VFO polling/pushing.
 5. **Poll-on-log**: log a QSO from the Standard form and from at least one
@@ -354,7 +354,7 @@ isn't a versioned migration system, just JSON with optional keys.
    actual VFO afterward.
 6. **Push-on-change**: edit frequency/mode in `add_qso_screen.dart`; confirm
    the Dummy rig's reported frequency changes accordingly (verifiable via
-   `rigctl -m 1 f` in a terminal while QSOLog is running).
+   `rigctl -m 1 f` in a terminal while Log599 is running).
 7. **Kill `rigctld` mid-session**: confirm the app degrades silently
    (status icon flips, no crash, no dialog) rather than erroring on the
    next poll/push.
@@ -371,7 +371,7 @@ isn't a versioned migration system, just JSON with optional keys.
    global "Enable rig control" switch in a new Settings tab. Recommend
    **per-rig**, since `hamlibModelId`/`hamlibDevice` are inherently
    per-rig data anyway.
-3. **Hamlib mode name ↔ QSOLog mode string mapping**, especially for
+3. **Hamlib mode name ↔ Log599 mode string mapping**, especially for
    digital modes the rig can't distinguish (USB could mean FT8, FT4,
    PSK31, RTTY...). Recommend: **on poll (rig→app), only overwrite
    `lastMode` when the rig's reported mode maps unambiguously (CW, USB→SSB,

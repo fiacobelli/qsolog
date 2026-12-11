@@ -23,6 +23,10 @@ class DatabaseService {
   }
 
   static Future<Database> _initDb() async {
+    // Deliberately kept as "qsolog.db" (pre-dates the Log599 rebrand) — this
+    // filename is never user-visible, and changing it would orphan existing
+    // installs' QSO history on desktop platforms, where this path isn't
+    // sandboxed per app identity.
     String path;
     if (kIsWeb) {
       path = 'qsolog.db';

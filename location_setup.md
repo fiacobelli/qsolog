@@ -17,7 +17,7 @@ Add to macos/Runner/Info.plist inside the <dict> tag:
 
 ```xml
 <key>NSLocationWhenInUseUsageDescription</key>
-<string>QSOLog needs your location to set your station coordinates.</string>
+<string>Log599 needs your location to set your station coordinates.</string>
 ```
 
 Also add to macos/Runner/DebugProfile.entitlements and
@@ -33,7 +33,7 @@ Add to ios/Runner/Info.plist inside the <dict> tag:
 
 ```xml
 <key>NSLocationWhenInUseUsageDescription</key>
-<string>QSOLog needs your location to set your station coordinates.</string>
+<string>Log599 needs your location to set your station coordinates.</string>
 ```
 
 ## Linux

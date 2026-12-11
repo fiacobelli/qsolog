@@ -1,5 +1,8 @@
 // lib/services/settings_service.dart
 import 'dart:convert';
+import 'dart:io';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
 import 'package:uuid/uuid.dart';
@@ -18,6 +21,30 @@ class SettingsService {
   static const _visiblePluginsKey = 'visible_plugins';
   static const _contestNameKey = 'contest_name';
   static const _contestTxExchangeKey = 'contest_tx_exchange';
+
+  /// One-time migration for existing Windows installs from before the
+  /// Log599 rebrand: `shared_preferences_windows` stores its JSON file
+  /// under `%APPDATA%\<CompanyName>\<ProductName>\`, derived from the exe's
+  /// VERSIONINFO — so renaming the product (Runner.rc) silently moves that
+  /// file and makes all saved settings (station, rigs, QRZ credentials)
+  /// appear to reset. If the new location has no prefs file yet but the old
+  /// "com.example\qsolog" one does, copy it over. Best-effort; never throws.
+  static Future<void> migrateLegacyWindowsPrefs() async {
+    if (!Platform.isWindows) return;
+    try {
+      final supportDir = await getApplicationSupportDirectory();
+      final newFile = File(p.join(supportDir.path, 'shared_preferences.json'));
+      if (await newFile.exists()) return;
+
+      final appData = Platform.environment['APPDATA'];
+      if (appData == null) return;
+      final oldFile = File(p.join(appData, 'com.example', 'qsolog', 'shared_preferences.json'));
+      if (await oldFile.exists()) {
+        await Directory(supportDir.path).create(recursive: true);
+        await oldFile.copy(newFile.path);
+      }
+    } catch (_) {}
+  }
 
   static Future<StationSettings> loadStation() async {
     final prefs = await SharedPreferences.getInstance();
@@ -172,5 +199,45 @@ class SettingsService {
   static Future<void> saveContestTxExchange(String exchange) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_contestTxExchangeKey, exchange);
+  }
+
+  static const _allKeys = [
+    _stationKey, _qrzKey, _tagsKey, _rigsKey, _activePluginKey, _distanceUnitKey,
+    _mapQsoCountKey, _appThemeKey, _linksKey, _pluginOrderKey, _visiblePluginsKey,
+    _contestNameKey, _contestTxExchangeKey,
+  ];
+
+  /// Every persisted setting as a flat key→value map (station, QRZ
+  /// credentials, rigs, tags, prefs, links, plugin layout) — the raw
+  /// SharedPreferences values, not re-parsed into model objects, so this
+  /// stays correct automatically as settings are added. Used for the
+  /// Settings > Prefs export/import backup feature.
+  static Future<Map<String, Object>> exportAllSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    final map = <String, Object>{};
+    for (final key in _allKeys) {
+      final value = prefs.get(key);
+      if (value != null) map[key] = value;
+    }
+    return map;
+  }
+
+  static Future<void> importAllSettings(Map<String, dynamic> data) async {
+    final prefs = await SharedPreferences.getInstance();
+    for (final key in _allKeys) {
+      final value = data[key];
+      if (value == null) continue;
+      if (value is String) {
+        await prefs.setString(key, value);
+      } else if (value is int) {
+        await prefs.setInt(key, value);
+      } else if (value is bool) {
+        await prefs.setBool(key, value);
+      } else if (value is double) {
+        await prefs.setDouble(key, value);
+      } else if (value is List) {
+        await prefs.setStringList(key, value.map((e) => e.toString()).toList());
+      }
+    }
   }
 }

@@ -103,7 +103,7 @@ class _LogScreenState extends State<LogScreen> {
     final content = AdifService.exportQsos(state.exportList, state.station, rig: state.activeRig);
     final uri = await FilePicker.saveFile(
       dialogTitle: 'Save ADIF',
-      fileName: 'hamlog_${DateFormat('yyyyMMdd').format(DateTime.now())}.adi',
+      fileName: 'log599_${DateFormat('yyyyMMdd').format(DateTime.now())}.adi',
       allowedExtensions: ['adi', 'adif'],
       type: FileType.custom,
       bytes: utf8.encoder.convert(content),
@@ -335,8 +335,8 @@ class _LogScreenState extends State<LogScreen> {
           band: band,
           frequency: freq,
           mode: fields['MODE'] ?? 'SSB',
-          rstSent: fields['RST_SENT'] ?? '59',
-          rstReceived: fields['RST_RCVD'] ?? '59',
+          rstSent: fields['RST_SENT'] ?? '599',
+          rstReceived: fields['RST_RCVD'] ?? '599',
           comments: fields['COMMENT'] ?? fields['COMMENTS'] ?? '',
           dateTime: dt,
           contactName: fields['NAME'],
@@ -860,7 +860,7 @@ class _UtcClockTitle extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('QSOLog', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
+        const Text('Log599', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [

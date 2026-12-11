@@ -1,11 +1,11 @@
-flutter_app: 
-  command: qsolog
+flutter_app:
+  command: log599
   arch: x64
   parent: /usr/local/lib
   nonInteractive: false
 
 control:
-  Package: qsolog
+  Package: log599
   Version: 1.0.0
   Architecture: amd64
   Priority: optional

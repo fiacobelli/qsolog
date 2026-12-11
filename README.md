@@ -1,4 +1,4 @@
-# QSOLog
+# Log599
 ## Ham Radio QSO Logger
 
 A feature rich ham radio contact logging application built with Flutter. Runs on Windows, macOS, Linux, iOS, Android, and Web.
@@ -9,9 +9,9 @@ The following video shows you what it is and what it is not. You can also read b
 <iframe width="560" height="315" src="https://www.youtube.com/embed/knDN0l0mU1E?si=j2J7Yt0FsQ7RxfTV" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
 
 ## What it is and what it is not
-QSOLog is an everyday, casual logging software for amateur radio. It looks good on your PC, Mac or Phone. It is not intended for major contests, but for some of the regular activities of hams. That is, I did it for myself, thinking of what I do. If there's something else that you would like to see, let me know.
+Log599 is an everyday, casual logging software for amateur radio. It looks good on your PC, Mac or Phone. It is not intended for major contests, but for some of the regular activities of hams. That is, I did it for myself, thinking of what I do. If there's something else that you would like to see, let me know.
 
-Qith QSOLog you can:
+With Log599 you can:
 - Enter regular QSOs
 - Lookup people in QRZ
 - Synch with your QRZ log (so that can be your master log)
@@ -162,7 +162,7 @@ The active plugin is selected once from the chip bar at the top of the main scre
 
 ## Database
 
-QSOLog uses **SQLite** via the `sqflite` package with `sqflite_common_ffi` for desktop platforms.
+Log599 uses **SQLite** via the `sqflite` package with `sqflite_common_ffi` for desktop platforms.
 
 | Platform | Database location |
 |----------|-------------------|
@@ -237,9 +237,9 @@ If you see a symlink error on Windows:
 Add to `pubspec.yaml`:
 ```yaml
 msix_config:
-  display_name: QSOLog
+  display_name: Log599
   publisher_display_name: Your Name
-  identity_name: com.yourname.qsolog
+  identity_name: com.fid.log599
   msix_version: 1.0.0.0
 ```
 Then:
@@ -294,4 +294,4 @@ lib/
 
 ---
 
-73 de QSOLog
+73 de Log599

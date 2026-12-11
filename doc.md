@@ -1,6 +1,6 @@
-# QSOLog — Architecture & Plugin Guide
+# Log599 — Architecture & Plugin Guide
 
-QSOLog is a Flutter app for logging amateur radio contacts (QSOs). It runs on
+Log599 is a Flutter app for logging amateur radio contacts (QSOs). It runs on
 Windows, macOS, Linux, Android, and iOS from a single codebase, using SQLite
 for QSO storage and `shared_preferences` for app settings.
 

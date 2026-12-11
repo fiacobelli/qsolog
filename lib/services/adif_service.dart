@@ -37,7 +37,7 @@ class AdifService {
 
     // ADIF header
     buf.writeln(_field('ADIF_VER', '3.1.4'));
-    buf.writeln(_field('PROGRAMID', 'QSOLog'));
+    buf.writeln(_field('PROGRAMID', 'Log599'));
     buf.writeln(_field('CREATED_TIMESTAMP',
         DateFormat('yyyyMMdd HHmmss').format(DateTime.now().toUtc())));
     buf.writeln('<EOH>');
