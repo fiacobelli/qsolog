@@ -1,11 +1,11 @@
 # Log599
 ## Ham Radio QSO Logger
 
-A feature rich ham radio contact logging application built with Flutter. Runs on Windows, macOS, Linux, iOS, Android, and Web.
+A feature rich ham radio contact logging application built with Flutter. Runs on Windows, macOS, Linux, iOS and Android.
 
 #### Download [the latest release](https://github.com/fiacobelli/qsolog/releases) for your platform.
 
-The following video shows you what it is and what it is not. You can also read below for a quick rundown of features.
+The following video of a slightly outdated version (I called it QSOLog back then). You can also read below for a quick rundown of features.
 <iframe width="560" height="315" src="https://www.youtube.com/embed/knDN0l0mU1E?si=j2J7Yt0FsQ7RxfTV" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
 
 ## What it is and what it is not
